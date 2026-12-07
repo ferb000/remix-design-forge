@@ -70,14 +70,33 @@ test('administrator can replace website images on a narrow screen',async({page})
   await page.getByRole('button',{name:'Website images',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Website images'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
-  for(const label of ['About Me portrait','Creative Process: Nordic / discovery']) {
+  for(const label of ['About Me portrait','01 · Discovery & Intent']) {
     await page.getByLabel(label,{exact:true}).setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:Buffer.from(image.split(',')[1],'base64')});
     await expect(page.getByRole('status')).toContainText('Image saved');
     await expect(page.getByRole('img',{name:label,exact:true})).toHaveAttribute('src',image);
   }
+  await expect(page.locator('input[type=file]')).toHaveCount(16);
   await page.screenshot({path:'test-results/mobile-admin-images.png'});
   await page.goto('/');
   await page.getByRole('button',{name:'Open navigation menu'}).click();
   await page.getByRole('dialog').getByRole('button',{name:'About',exact:true}).click();
   await expect(page.getByRole('img',{name:'Ivan, Founder of Design Forge'}).first()).toHaveAttribute('src',image);
+});
+
+test('all ten process steps use independent images and refresh without reloading',async({page})=>{
+  const images:Record<string,string>={};
+  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aoyoAAAAASUVORK5CYII=';
+  for(let step=1;step<=10;step++)images['processStep'+String(step).padStart(2,'0')]=image+'#step'+step;
+  await page.route('**/api/site-content',route=>route.fulfill({json:{success:true,data:images}}));
+  await page.goto('/');
+  await page.getByRole('button',{name:'Open navigation menu'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Creative Process',exact:true}).click();
+  for(let step=1;step<=10;step++){
+    if(step>1)await page.getByRole('button',{name:new RegExp('^Jump to Step '+String(step).padStart(2,'0')+':')}).click();
+    await expect(page.locator('#section-process img').filter({visible:true}).first()).toHaveAttribute('src',image+'#step'+step);
+    await page.waitForTimeout(400);
+  }
+  images.processStep10=image+'#updated';
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#section-process img').filter({visible:true}).first()).toHaveAttribute('src',image+'#updated');
 });

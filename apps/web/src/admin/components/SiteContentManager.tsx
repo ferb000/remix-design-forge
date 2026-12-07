@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {contentImages,useSiteContent} from '../../services/siteContent';
+import {contentImages,useSiteContent,publishSiteContent} from '../../services/siteContent';
 import {request} from '../../services/api';
 export function SiteContentManager() {
   const initial=useSiteContent();
@@ -13,7 +13,8 @@ export function SiteContentManager() {
       const data=new FormData();data.append('image',file);
       const result=await request<{url:string}>('/api/site-content/'+key,'PUT',data);
       setSaved(current=>({...current,[key]:result.data.url}));
-      setMessage('Image saved. Refresh the website to see the update.');
+      publishSiteContent(key,result.data.url);
+      setMessage('Image saved. The website has been updated.');
     } catch(error) {setMessage((error as Error).message);}
     finally {setBusy('');}
   }

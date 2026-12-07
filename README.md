@@ -46,3 +46,26 @@ streams public portfolio images through the API. CloudFront is not required.
 Production uses `docker compose up -d --build` after the initial domain,
 credentials and certificate setup: [VPS deployment instructions](deploy/README.md).
 API contract and booking rules: [API README](apps/api/README.md).
+
+## Search engine setup
+
+The public homepage includes a canonical URL, Open Graph/Twitter previews,
+Organization/WebSite/Service structured data, and a readable HTML overview
+before JavaScript starts. `/robots.txt` references `/sitemap.xml`, which lists
+the single public page. Sections and modal views are not separate indexable URLs.
+Metadata targets `https://designforge3d.com/`; update the domain in
+`apps/web/index.html`, `apps/web/public/robots.txt`, `apps/web/public/sitemap.xml`,
+and `apps/web/src/Router.tsx` if the production hostname changes.
+
+The build generates non-indexable admin and 404 HTML shells. Production Nginx
+serves unknown URLs with HTTP 404 rather than the homepage with HTTP 200.
+The initial overview is a static fallback, not server rendering of the full
+portfolio. Interactive content and current portfolio records still use JavaScript.
+
+Run `npm run test:seo` to build and check SEO output. Browser SEO checks are
+included in `npm run test:web`.
+
+After deployment, verify ownership of designforge3d.com in Google Search
+Console using its DNS TXT record, submit `https://designforge3d.com/sitemap.xml`,
+and inspect the homepage URL. Validate structured data and the live HTTP status
+of an unknown URL. Search indexing and rankings are controlled by search engines.

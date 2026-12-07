@@ -79,6 +79,7 @@ export const HeroCenter: React.FC = () => {
           style={{ textShadow: '0 2px 24px rgba(0,0,0,0.85)' }}
         >
           Design Forge
+          <span className="sr-only"> — Architectural Visualization Studio</span>
         </h1>
 
         {/* Sub Text: Consistent sub text scale matching all sub text across the site */}

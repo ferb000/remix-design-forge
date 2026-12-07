@@ -89,6 +89,13 @@ then refresh the public website to see it. Original images remain as defaults
 until replaced. Keys are `aboutPortrait`, `processNordic`, `processTower`,
 `processKyoto`, `processSpiral`, `processInterior`, `processDesert`, and `processCoastal`.
 
+Creative Process now has independent controls for steps `processStep01` through
+`processStep10`. Steps 02 and 04 also have `Secondary` and `Third` image keys;
+step 03 has a `Secondary` key. The older shared image keys remain supported as
+fallbacks for previously saved replacements. The public page refreshes saved
+images when its tab regains focus; saves also update mounted views and notify
+other open tabs.
+
 The website's Connect section opens the scheduler through “Schedule
 Consultation.” Availability uses upcoming weekdays within a rolling 30-day
 window and the existing six start times: 10:00, 11:30, 14:00, 16:00, 17:30,

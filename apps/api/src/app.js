@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { tokenHash, publicUser, verifyPassword } from "./auth.js";
 import { ApiError, validate } from "./validation.js";
 import { availability, validateSlot } from "./scheduling.js";
-import { createStorage } from './storage.js';
-import { pipeline } from 'node:stream/promises';
-import { saveSubmission } from './mail-queue.js';
+import { createStorage } from "./storage.js";
+import { pipeline } from "node:stream/promises";
+import { saveSubmission } from "./mail-queue.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const asyncRoute = (handler) => (req, res, next) =>
@@ -30,17 +30,25 @@ export function createApp({
   storage,
   mailEnabled = false,
   adminNotificationEmail = process.env.ADMIN_EMAIL,
-  trustProxy = process.env.TRUST_PROXY_HOPS === '1' ? 1 : 'loopback',
-  production = process.env.NODE_ENV === 'production',
+  trustProxy = process.env.TRUST_PROXY_HOPS === "1" ? 1 : "loopback",
+  production = process.env.NODE_ENV === "production",
   publicUrl = process.env.PUBLIC_API_URL || "http://localhost:3002",
   origins = (
     process.env.CORS_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000"
-  ).split(",").map(origin => origin.trim().replace(/\/$/,'')),
+  )
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/$/, "")),
 }) {
   const app = express();
-  app.set('trust proxy', trustProxy);
-  const files = storage || createStorage({uploadsDir,publicUrl});
-  const cookieOptions = { httpOnly: true, secure: production, sameSite: 'strict', path: '/api', maxAge: 8*60*60*1000 };
+  app.set("trust proxy", trustProxy);
+  const files = storage || createStorage({ uploadsDir, publicUrl });
+  const cookieOptions = {
+    httpOnly: true,
+    secure: production,
+    sameSite: "strict",
+    path: "/api",
+    maxAge: 8 * 60 * 60 * 1000,
+  };
   app.disable("x-powered-by");
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -49,7 +57,7 @@ export function createApp({
       return next(new ApiError(403, "Origin is not allowed."));
     if (origin) {
       res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader("Access-Control-Allow-Credentials", "true");
       res.vary("Origin");
     }
     res.setHeader(
@@ -80,23 +88,39 @@ export function createApp({
     ),
   );
   // These images are public portfolio content; the S3 bucket itself stays private.
-  app.get('/api/media/:name',asyncRoute(async(req,res)=>{
-    if (!files.read) throw new ApiError(404,'Image not found.');
-    let object;
-    try { object=await files.read(req.params.name); }
-    catch(error) {
-      if(error.name==='NoSuchKey' || error.$metadata?.httpStatusCode===404) throw new ApiError(404,'Image not found.');
-      throw error;
-    }
-    res.setHeader('Content-Type',object.ContentType || 'application/octet-stream');
-    res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
-    res.setHeader('Cache-Control','public, max-age=31536000, immutable');
-    if(object.ContentLength !== undefined) res.setHeader('Content-Length',String(object.ContentLength));
-    if(object.ETag) res.setHeader('ETag',object.ETag);
-    const close = () => object.Body.destroy();
-    res.once('close',close);
-    try { await pipeline(object.Body,res); } finally { res.off('close',close); }
-  }));
+  app.get(
+    "/api/media/:name",
+    asyncRoute(async (req, res) => {
+      if (!files.read) throw new ApiError(404, "Image not found.");
+      let object;
+      try {
+        object = await files.read(req.params.name);
+      } catch (error) {
+        if (
+          error.name === "NoSuchKey" ||
+          error.$metadata?.httpStatusCode === 404
+        )
+          throw new ApiError(404, "Image not found.");
+        throw error;
+      }
+      res.setHeader(
+        "Content-Type",
+        object.ContentType || "application/octet-stream",
+      );
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      if (object.ContentLength !== undefined)
+        res.setHeader("Content-Length", String(object.ContentLength));
+      if (object.ETag) res.setHeader("ETag", object.ETag);
+      const close = () => object.Body.destroy();
+      res.once("close", close);
+      try {
+        await pipeline(object.Body, res);
+      } finally {
+        res.off("close", close);
+      }
+    }),
+  );
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: {
@@ -114,13 +138,21 @@ export function createApp({
       ),
   });
   const requireAuth = asyncRoute(async (req, res, next) => {
-    res.setHeader('Cache-Control','no-store');
+    res.setHeader("Cache-Control", "no-store");
     const bearer = req.headers.authorization?.match(
       /^Bearer ([a-f0-9]{64})$/,
     )?.[1];
-    const cookie = req.headers.cookie?.match(/(?:^|;\s*)studio_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const cookie = req.headers.cookie?.match(
+      /(?:^|;\s*)studio_session=([a-f0-9]{64})(?:;|$)/,
+    )?.[1];
     const token = bearer || cookie;
-    if (cookie && !bearer && !['GET','HEAD','OPTIONS'].includes(req.method) && !origins.includes(req.headers.origin)) throw new ApiError(403,'A trusted site origin is required.');
+    if (
+      cookie &&
+      !bearer &&
+      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+      !origins.includes(req.headers.origin)
+    )
+      throw new ApiError(403, "A trusted site origin is required.");
     if (!token) throw new ApiError(401, "Please sign in again.");
     const result = await pool.query(
       "SELECT u.* FROM sessions s JOIN admin_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()",
@@ -129,7 +161,10 @@ export function createApp({
     if (!result.rowCount)
       throw new ApiError(401, "Your session expired. Please sign in again.");
     req.user = result.rows[0];
-    if (!['super_admin','studio_director','lead_artist'].includes(req.user.role)) throw new ApiError(403,'Administrator access is required.');
+    if (
+      !["super_admin", "studio_director", "lead_artist"].includes(req.user.role)
+    )
+      throw new ApiError(403, "Administrator access is required.");
     req.sessionHash = tokenHash(token);
     next();
   });
@@ -176,9 +211,14 @@ export function createApp({
         user.last_login,
         user.id,
       ]);
-      res.cookie('studio_session', token, cookieOptions);
-      res.setHeader('Cache-Control','no-store');
-      res.json({ success: true, ...(production ? {} : {token}), user: publicUser(user), expiresAt });
+      res.cookie("studio_session", token, cookieOptions);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        success: true,
+        ...(production ? {} : { token }),
+        user: publicUser(user),
+        expiresAt,
+      });
     }),
   );
   app.get("/api/auth/session", requireAuth, (req, res) =>
@@ -191,7 +231,10 @@ export function createApp({
       await pool.query("DELETE FROM sessions WHERE token_hash=$1", [
         req.sessionHash,
       ]);
-      res.clearCookie('studio_session', { ...cookieOptions, maxAge: undefined });
+      res.clearCookie("studio_session", {
+        ...cookieOptions,
+        maxAge: undefined,
+      });
       ok(res, true);
     }),
   );
@@ -322,19 +365,47 @@ export function createApp({
       ok(res, present(result.rows[0].data));
     }),
   );
-  app.get('/api/site-content', asyncRoute(async (req,res) => {
-    const result = await pool.query('SELECT key,value FROM site_content');
-    ok(res,Object.fromEntries(result.rows.map(row => [row.key,row.value.startsWith('/') ? publicUrl + row.value : row.value])));
-  }));
-  app.put('/api/site-content/:key', requireAuth, upload.single('image'), asyncRoute(async (req,res) => {
-    if (!/^(aboutPortrait|process(?:Nordic|Tower|Kyoto|Spiral|Interior|Desert|Coastal))$/.test(req.params.key)) throw new ApiError(400,'Unknown content image.');
-    if (!req.file) throw new ApiError(400,'Choose an image.');
-    const stored = await storeFile(req.file);
-    try {
-      await pool.query('INSERT INTO site_content(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[req.params.key,stored]);
-      ok(res,{url:stored.startsWith('/') ? publicUrl + stored : stored});
-    } catch(error) { await files.remove(stored).catch(()=>{}); throw error; }
-  }));
+  app.get(
+    "/api/site-content",
+    asyncRoute(async (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      const result = await pool.query("SELECT key,value FROM site_content");
+      ok(
+        res,
+        Object.fromEntries(
+          result.rows.map((row) => [
+            row.key,
+            row.value.startsWith("/") ? publicUrl + row.value : row.value,
+          ]),
+        ),
+      );
+    }),
+  );
+  app.put(
+    "/api/site-content/:key",
+    requireAuth,
+    upload.single("image"),
+    asyncRoute(async (req, res) => {
+      if (
+        !/^(aboutPortrait|process(?:Nordic|Tower|Kyoto|Spiral|Interior|Desert|Coastal|Step(?:0[1-9]|10)(?:Secondary|Third)?))$/.test(
+          req.params.key,
+        )
+      )
+        throw new ApiError(400, "Unknown content image.");
+      if (!req.file) throw new ApiError(400, "Choose an image.");
+      const stored = await storeFile(req.file);
+      try {
+        await pool.query(
+          "INSERT INTO site_content(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",
+          [req.params.key, stored],
+        );
+        ok(res, { url: stored.startsWith("/") ? publicUrl + stored : stored });
+      } catch (error) {
+        await files.remove(stored).catch(() => {});
+        throw error;
+      }
+    }),
+  );
   app.post(
     "/api/upload",
     requireAuth,
@@ -342,7 +413,11 @@ export function createApp({
     asyncRoute(async (req, res) => {
       if (!req.file) throw new ApiError(400, "A file is required.");
       const stored = await storeFile(req.file);
-      ok(res, { url: stored.startsWith('/') ? publicUrl + stored : stored }, 201);
+      ok(
+        res,
+        { url: stored.startsWith("/") ? publicUrl + stored : stored },
+        201,
+      );
     }),
   );
   app.get(
@@ -366,20 +441,34 @@ export function createApp({
           data.endsAt = slot.endsAt;
         }
         try {
-          await saveSubmission(pool,table,data,mailEnabled,adminNotificationEmail);
+          await saveSubmission(
+            pool,
+            table,
+            data,
+            mailEnabled,
+            adminNotificationEmail,
+          );
         } catch (error) {
-            if (error.code === "23P01")
-              throw new ApiError(
-                409,
-                "This consultation slot has just been booked. Please choose another time.",
-              );
-            throw error;
+          if (error.code === "23P01")
+            throw new ApiError(
+              409,
+              "This consultation slot has just been booked. Please choose another time.",
+            );
+          throw error;
         }
         ok(
           res,
           table === "inquiries"
-            ? { received: true, id: data.id, emailStatus:mailEnabled?'queued':'disabled' }
-            : { booked: true, reservationId: data.id, emailStatus:mailEnabled?'queued':'disabled' },
+            ? {
+                received: true,
+                id: data.id,
+                emailStatus: mailEnabled ? "queued" : "disabled",
+              }
+            : {
+                booked: true,
+                reservationId: data.id,
+                emailStatus: mailEnabled ? "queued" : "disabled",
+              },
           201,
         );
       }),
@@ -424,16 +513,14 @@ export function createApp({
         : error.status || 500;
     if (status >= 500)
       console.error("API request failed:", error.code || error.message);
-    res
-      .status(status)
-      .json({
-        success: false,
-        data: null,
-        message:
-          status >= 500
-            ? "The server could not complete this request."
-            : error.message,
-      });
+    res.status(status).json({
+      success: false,
+      data: null,
+      message:
+        status >= 500
+          ? "The server could not complete this request."
+          : error.message,
+    });
   });
   return app;
 }

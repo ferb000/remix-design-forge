@@ -219,6 +219,13 @@ test('existing website and admin flows persist through the real PostgreSQL API',
       assert.equal(saved.status,200);
       assert.equal((await call('/api/site-content')).json.data.aboutPortrait,saved.json.data.url);
       assert.equal((await call('/api/site-content/notAllowed','PUT',form,token)).status,400);
+      for(let step=1;step<=10;step++) {
+        const key='processStep'+String(step).padStart(2,'0');
+        const response=await call('/api/site-content/'+key,'PUT',form,token);
+        assert.equal(response.status,200);
+        assert.equal((await call('/api/site-content')).json.data[key],response.json.data.url);
+      }
+      assert.equal((await fetch(base+'/api/site-content')).headers.get('cache-control'),'no-store');
     });
     await t.test('submission rolls back if its confirmation cannot be durably queued',async()=>{
       await pool.query('INSERT INTO email_outbox(id,kind,recipient,payload) VALUES($1,$2,$3,$4)',['confirmation-atomic-check','inquiries','visitor@example.com',{}]);
